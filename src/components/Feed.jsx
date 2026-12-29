@@ -1,67 +1,165 @@
 import { useEffect, useState } from 'react';
-import { jwtDecode } from 'jwt-decode';
 import {
   Typography, Container, Box, Card, CardActionArea, CardMedia, CardContent,
   Dialog, DialogTitle, DialogContent, IconButton, DialogActions, Button,
   TextField, List, ListItem, ListItemText, ListItemAvatar, Avatar, Stack,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-
-const mockFeeds = [
-  { id: 1, title: '여유로운 아침', description: '기분 좋은 아침 식사로 하루를 시작했어요.', image: '/images/breakfast.jpg' },
-  { id: 2, title: '여행의 순간', description: '노을이 아름다웠던 여행지의 풍경입니다.', image: '/images/city.jpg' },
-  { id: 3, title: '오늘의 점심', description: '맛있는 버거를 먹으러 다녀왔어요.', image: '/images/burger.jpg' },
-  { id: 4, title: '기록하는 일상', description: '카메라로 소중한 순간을 남겨 보았습니다.', image: '/images/camera.jpg' },
-  { id: 5, title: '커피 한 잔의 여유', description: '조용한 오후, 커피를 마시며 쉬어 갑니다.', image: '/images/coffee.jpg' },
-  { id: 6, title: '주말 나들이', description: '가볍게 외출하기 좋은 날이에요.', image: '/images/hats.jpg' },
-  { id: 7, title: '달콤한 하루', description: '일상에서 발견한 작은 행복입니다.', image: '/images/honey.jpg' },
-  { id: 8, title: '운동하는 주말', description: '친구들과 농구를 하며 즐거운 시간을 보냈어요.', image: '/images/basketball.jpg' },
-  { id: 9, title: '초록빛 휴식', description: '싱그러운 초록을 바라보며 산책했습니다.', image: '/images/fern.jpg' },
-  { id: 10, title: '자연 속 발견', description: '산책길에서 마주친 작은 풍경이에요.', image: '/images/mushrooms.jpg' },
-  { id: 11, title: '신선한 식탁', description: '오늘은 신선한 재료로 요리를 준비했어요.', image: '/images/tomato.jpg' },
-  { id: 12, title: '자전거 산책', description: '오랜만에 자전거를 타고 동네를 둘러봤어요.', image: '/images/bike.jpg' },
-];
-
-const mockComments = [
-  { id: 'user1', text: '멋진 사진이에요!' },
-  { id: 'user2', text: '이 장소에 가보고 싶네요!' },
-  { id: 'user3', text: '아름다운 풍경이네요!' },
-];
+import { Favorite, FavoriteBorder } from '@mui/icons-material';
+import { jwtDecode } from 'jwt-decode';
 
 function Feed() {
-  const token = localStorage.getItem("token"); // 로컬 스토리지에서 토큰 꺼내기
-  const dToken = jwtDecode(token); // 디코딩
-  const serverUrl = import.meta.env.VITE_SERVER_URL;
+
+  // 로그인한 회원의 토큰 가져오기
+  const token = localStorage.getItem("token");
+  const dToken = jwtDecode(token);
+
+  // 게시물 목록과 댓글 목록 저장
   const [list, setList] = useState([]);
+  const [commentList, setCommentList] = useState([]);
+
+  const serverUrl = import.meta.env.VITE_SERVER_URL;
+
+  // 사용자가 선택한 게시물 저장
   const [selectedFeed, setSelectedFeed] = useState(null);
 
+  // 사용자가 입력한 댓글 저장
+  const [comment, setComment] = useState("");
+
+
+  // 상세 모달 닫기
   function handleClose() {
     setSelectedFeed(null);
   }
-  function getFeedList(){
+
+
+  // ========================================
+  // 게시물 목록 조회
+  // ========================================
+  function getFeedList(feedId){
     fetch(`${serverUrl}/feed/${dToken.userId}`)
       .then(res => res.json())
       .then(data => {
         console.log(data);
-        setList(data.list);
+
+        if(data.success){
+
+          // 조회한 전체 게시물 목록 저장
+          setList(data.list);
+
+          // 좋아요 변경 후 선택한 게시물 정보 갱신
+          if(feedId != undefined){
+
+            // 게시물 번호가 일치하는 게시물 찾기
+            let feed = data.list.find(feed => feed.ID == feedId);
+
+            if(feed){
+
+              // 현재 보고 있는 상세 모달의 좋아요 정보만 변경
+              setSelectedFeed(prev =>
+                prev && prev.ID == feedId
+                  ? {
+                      ...prev,
+                      SELECTED: feed.SELECTED,
+                      LIKECNT: feed.LIKECNT
+                    }
+                  : prev
+              );
+            }
+          }
+        }
       })
   }
 
-  useEffect(()=>{
+
+  // ========================================
+  // 댓글 목록 조회
+  // ========================================
+  function getCommentList(feedId){
+    fetch(`${serverUrl}/feed/comment?feedId=${feedId}&userId=${dToken.userId}`)
+      .then(res => res.json())
+      .then(data => {
+
+        // 조회한 댓글 목록 저장
+        if(data.success){
+          setCommentList(data.commentList);
+        }
+      })
+  }
+
+
+  // ========================================
+  // 댓글 좋아요 등록 및 취소
+  // ========================================
+  function changeCommentLike(e, commentId, kind){
+
+    fetch(`${serverUrl}/feed/comment/like`, {
+      method : "POST",
+      headers : {"Content-type" : "application/json"},
+      body : JSON.stringify({
+        commentId : commentId,
+        userId : dToken.userId,
+        kind : kind
+      })
+    })
+      .then(res => res.json())
+      .then(data => {
+
+        // 댓글 좋아요 처리가 성공하면 댓글 목록 다시 조회
+        if(data.success){
+          getCommentList(selectedFeed.ID);
+        }
+      })
+  }
+
+
+  // ========================================
+  // 추가 : 게시물 좋아요 등록 및 취소
+  // ========================================
+  function changeFeedLike(e, feedId, kind){
+
+    fetch(`${serverUrl}/feed/like`, {
+      method : "POST",
+      headers : {"Content-type" : "application/json"},
+      body : JSON.stringify({
+        feedId : feedId,
+        userId : dToken.userId,
+        kind : kind
+      })
+    })
+      .then(res => res.json())
+      .then(data => {
+
+        // 게시물 좋아요 처리가 성공하면 게시물 목록 다시 조회
+        if(data.success){
+          getFeedList(feedId);
+        }
+      })
+  }
+
+
+  // 페이지에 처음 접속하면 게시물 목록 조회
+  useEffect(() => {
     getFeedList();
-  },[])
+  }, [])
+
 
   return (
     <Container maxWidth="xl" disableGutters>
+
+      {/* 피드 제목과 게시물 개수 */}
       <Stack spacing={0.5} sx={{ mb: 3 }}>
         <Typography variant="h4" component="h1" fontWeight={700}>
           피드
         </Typography>
+
         <Typography variant="body2" color="text.secondary">
-          게시물 {mockFeeds.length}개
+          게시물 {list.length}개
         </Typography>
       </Stack>
 
+
+      {/* 전체 게시물 목록 출력 */}
       <Box
         sx={{
           display: 'grid',
@@ -69,9 +167,10 @@ function Feed() {
           gap: { xs: 2, sm: 2.5 },
         }}
       >
-        {list.map((feed) => (
+
+        {list.map((feed, index) => (
           <Card
-            key={feed.id}
+            key={`${feed.ID}-${index}`}
             variant="outlined"
             sx={{
               borderRadius: 3,
@@ -84,8 +183,16 @@ function Feed() {
               },
             }}
           >
+
             <CardActionArea
-              onClick={() => setSelectedFeed(feed)}
+              onClick={() => {
+
+                // 선택한 게시물의 댓글 목록 조회
+                getCommentList(feed.ID);
+
+                // 선택한 게시물의 정보 저장 및 상세 모달 열기
+                setSelectedFeed(feed);
+              }}
               sx={{
                 height: '100%',
                 display: 'flex',
@@ -94,10 +201,12 @@ function Feed() {
                 justifyContent: 'flex-start',
               }}
             >
+
+              {/* 게시물 이미지 출력 */}
               <Box sx={{ overflow: 'hidden', bgcolor: 'grey.100' }}>
                 <CardMedia
                   component="img"
-                  image={feed.IMGPATH}
+                  image={serverUrl + feed.IMGPATH}
                   alt={feed.TITLE}
                   loading="lazy"
                   decoding="async"
@@ -107,23 +216,50 @@ function Feed() {
                     objectFit: 'cover',
                     display: 'block',
                     transition: 'transform 0.3s',
-                    '.MuiCardActionArea-root:hover &': { transform: 'scale(1.04)' },
+                    '.MuiCardActionArea-root:hover &': {
+                      transform: 'scale(1.04)'
+                    },
                   }}
                 />
               </Box>
 
+
+              {/* 게시물 제목, 내용, 작성자 출력 */}
               <CardContent sx={{ p: 2, minWidth: 0 }}>
+
                 <Typography variant="subtitle1" fontWeight={700} noWrap>
                   {feed.TITLE}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" noWrap sx={{ mt: 0.5 }}>
+
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  noWrap
+                  sx={{ mt: 0.5 }}
+                >
                   {feed.CONTENT}
                 </Typography>
+
+                <Typography
+                  variant="body2"
+                  color="blue"
+                  noWrap
+                  sx={{ mt: 0.5 }}
+                >
+                  {feed.USERID}
+                </Typography>
+
               </CardContent>
+
             </CardActionArea>
           </Card>
         ))}
       </Box>
+
+
+      {/* ======================================== */}
+      {/* 게시물 상세 모달 */}
+      {/* ======================================== */}
 
       <Dialog
         open={selectedFeed !== null}
@@ -132,8 +268,52 @@ function Feed() {
         maxWidth="lg"
         slotProps={{ paper: { sx: { borderRadius: 3 } } }}
       >
+
         <DialogTitle sx={{ pr: 6, fontWeight: 700 }}>
+
+          {/* 선택한 게시물 제목 */}
           {selectedFeed?.TITLE}
+
+          {/* 추가 : 게시물 좋아요 상태에 따라 하트 표시 */}
+          {selectedFeed && (
+            <>
+              {selectedFeed.SELECTED == "1" ?
+
+                // 좋아요가 눌린 상태라면 빨간색 하트 출력
+                <Favorite
+                  sx={{
+                    fontSize : 20,
+                    color : "red",
+                    cursor : "pointer",
+                    ml : 1
+                  }}
+                  onClick={e => changeFeedLike(
+                    e, selectedFeed.ID, "D"
+                  )}
+                />
+
+                :
+
+                // 좋아요를 누르지 않았다면 빈 하트 출력
+                <FavoriteBorder
+                  sx={{
+                    fontSize : 20,
+                    color : "red",
+                    cursor : "pointer",
+                    ml : 1
+                  }}
+                  onClick={e => changeFeedLike(
+                    e, selectedFeed.ID, "I"
+                  )}
+                />
+              }
+
+              {/* 게시물 전체 좋아요 개수 */}
+              {selectedFeed.LIKECNT}
+            </>
+          )}
+
+          {/* 모달 닫기 버튼 */}
           <IconButton
             onClick={handleClose}
             aria-label="닫기"
@@ -141,15 +321,20 @@ function Feed() {
           >
             <CloseIcon />
           </IconButton>
+
         </DialogTitle>
+
 
         <DialogContent dividers>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
+
+            {/* 게시물 이미지와 내용 */}
             <Box sx={{ flex: 1, minWidth: 0 }}>
+
               {selectedFeed?.IMGPATH && (
                 <Box
                   component="img"
-                  src={selectedFeed.IMGPATH}
+                  src={serverUrl + selectedFeed.IMGPATH}
                   alt={selectedFeed.TITLE}
                   sx={{
                     display: 'block',
@@ -161,35 +346,149 @@ function Feed() {
                   }}
                 />
               )}
+
               <Typography variant="body1" sx={{ mt: 2 }}>
                 {selectedFeed?.CONTENT}
               </Typography>
+
             </Box>
 
+
+            {/* ======================================== */}
+            {/* 댓글 영역 */}
+            {/* ======================================== */}
+
             <Box sx={{ width: { xs: '100%', md: 300 }, flexShrink: 0 }}>
-              <Typography variant="h6" fontWeight={700}>댓글</Typography>
+
+              <Typography variant="h6" fontWeight={700}>
+                댓글
+              </Typography>
+
+
+              {/* 댓글 목록 반복 출력 */}
               <List>
-                {mockComments.map((comment) => (
-                  <ListItem key={comment.id} disableGutters>
+                {commentList.map((comment) => (
+
+                  <ListItem key={comment.COMMENTID} disableGutters>
+
+                    {/* 댓글 작성자 프로필 */}
                     <ListItemAvatar>
-                      <Avatar>{comment.id.charAt(0).toUpperCase()}</Avatar>
+                      <Avatar>
+                        {comment.USERID.charAt(0).toUpperCase()}
+                      </Avatar>
                     </ListItemAvatar>
-                    <ListItemText primary={comment.text} secondary={comment.id} />
+
+
+                    <ListItemText
+                      primary={comment.CONTENT}
+                      secondary={
+                        <>
+
+                          {/* 댓글 작성자 아이디 */}
+                          {comment.USERID} |
+
+                          {/* 댓글 좋아요 상태에 따른 하트 */}
+                          {comment.SELECTED == "1" ?
+
+                            <Favorite
+                              sx={{
+                                fontSize : 15,
+                                color : "red",
+                                cursor : "pointer"
+                              }}
+                              onClick={e => changeCommentLike(
+                                e, comment.COMMENTID, "D"
+                              )}
+                            />
+
+                            :
+
+                            <FavoriteBorder
+                              sx={{
+                                fontSize : 15,
+                                color : "red",
+                                cursor : "pointer"
+                              }}
+                              onClick={e => changeCommentLike(
+                                e, comment.COMMENTID, "I"
+                              )}
+                            />
+                          }
+
+                          {/* 댓글 전체 좋아요 개수 */}
+                          {comment.LIKECNT}
+
+                        </>
+                      }
+                    />
+
                   </ListItem>
                 ))}
               </List>
 
-              <TextField label="댓글을 입력하세요" fullWidth />
-              <Button variant="contained" sx={{ mt: 1 }}>
+
+              {/* 댓글 입력창 */}
+              <TextField
+                value={comment}
+                onChange={e => setComment(e.target.value)}
+                label="댓글을 입력하세요"
+                fullWidth
+              />
+
+
+              {/* 댓글 등록 버튼 */}
+              <Button
+                variant="contained"
+                sx={{ mt: 1 }}
+                onClick={() => {
+
+                  // 댓글 내용이 없으면 등록 중단
+                  if(!comment.trim()){
+                    alert("댓글을 입력해주세요.");
+                    return;
+                  }
+
+                  // 서버에 전달할 댓글 정보
+                  let param = {
+                    content : comment,
+                    userId : dToken.userId,
+                    feedId : selectedFeed.ID
+                  }
+
+                  // 댓글 등록 요청
+                  fetch(`${serverUrl}/feed/comment`, {
+                    method : "POST",
+                    headers : {"Content-type" : "application/json"},
+                    body : JSON.stringify(param)
+                  })
+                    .then(res => res.json())
+                    .then(data => {
+                      alert(data.message);
+
+                      if(data.success){
+
+                        // 댓글 입력창 초기화
+                        setComment("");
+
+                        // 댓글 목록 다시 조회
+                        getCommentList(selectedFeed.ID);
+                      }
+                    })
+                }}
+              >
                 댓글 추가
               </Button>
+
             </Box>
           </Stack>
         </DialogContent>
 
+
+        {/* 상세 모달 닫기 버튼 */}
         <DialogActions>
           <Button onClick={handleClose}>닫기</Button>
         </DialogActions>
+
       </Dialog>
     </Container>
   );

@@ -6,6 +6,7 @@ import Feed from './components/Feed';
 import Register from './components/Register';
 import MyPage from './components/MyPage';
 import Menu from './components/Menu';
+import FeedAdd from './components/FeedAdd';
 
 function App() {
   const location = useLocation();
